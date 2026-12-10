@@ -6,77 +6,62 @@ on:
       - "v*"
 
 permissions:
-  id-token: write
   contents: read
 
 jobs:
   build-release:
-    if: ${{ vars.AWS_CI_ROLE_ARN != '' }}
-    runs-on: ubuntu-latest
+    if: ${{ vars.ECR_REPO_URL != '' }}
+    runs-on: [self-hosted, linux]
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configure AWS credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-
-      - name: Login to Amazon ECR
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Build and push semver + SHA images
+      - name: Build and push semver + SHA images to ECR
         env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ECR_REPO_URL: ${{ vars.ECR_REPO_URL }}
           SEMVER_IMAGE: ${{ vars.ECR_REPO_URL }}:${{ github.ref_name }}
           SHA_IMAGE: ${{ vars.ECR_REPO_URL }}:${{ github.sha }}
         run: |
+          set -euo pipefail
+          export PATH="$PATH:/usr/local/bin"
+
+          REGISTRY_HOST="${ECR_REPO_URL%%/*}"
+          aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REGISTRY_HOST"
+
           docker build -t "$SEMVER_IMAGE" -t "$SHA_IMAGE" .
           docker push "$SEMVER_IMAGE"
           docker push "$SHA_IMAGE" || true
 
   deploy-prod:
     needs: build-release
-    if: ${{ vars.AWS_CI_ROLE_ARN != '' }}
+    if: ${{ vars.ECR_REPO_URL != '' }}
     environment: prod
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     steps:
-      - name: Configure AWS credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+      - uses: actions/checkout@v4
 
-      - name: Deploy release tag to prod via AWS SSM
+      - name: Deploy semver release to prod k3s
         env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ECR_REPO_URL: ${{ vars.ECR_REPO_URL }}
           IMAGE: ${{ vars.ECR_REPO_URL }}:${{ github.ref_name }}
           TAG: ${{ github.ref_name }}
+          GIT_SHA: ${{ github.sha }}
         run: |
-          CMD_ID=$(aws ssm send-command \
-            --instance-ids "${{ vars.K3S_INSTANCE_ID }}" \
-            --document-name "AWS-RunShellScript" \
-            --comment "Prod release ${{ github.ref_name }}" \
-            --parameters "commands=[
-              'set -eu',
-              'export PATH=\$PATH:/usr/local/bin',
-              'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml',
-              '/usr/local/bin/refresh-ecr-secret.sh',
-              'kubectl -n dv-rassul-kadyrov-9463 set image deploy/dv-rassul-kadyrov-9463-app app=${IMAGE}',
-              'kubectl -n dv-rassul-kadyrov-9463 set env deploy/dv-rassul-kadyrov-9463-app APP_VERSION=${TAG} GIT_SHA=${GITHUB_SHA}',
-              'kubectl -n dv-rassul-kadyrov-9463 rollout status deploy/dv-rassul-kadyrov-9463-app --timeout=180s',
-              'curl -fsS http://127.0.0.1/readyz && echo && curl -fsS http://127.0.0.1/info'
-            ]" \
-            --query 'Command.CommandId' \
-            --output text)
-          for i in $(seq 1 36); do
-            STATUS=$(aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "${{ vars.K3S_INSTANCE_ID }}" --query 'Status' --output text || echo "Pending")
-            echo "SSM status ($i): $STATUS"
-            if [[ "$STATUS" == "Success" ]]; then
-              aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "${{ vars.K3S_INSTANCE_ID }}" --query 'StandardOutputContent' --output text
-              exit 0
-            elif [[ "$STATUS" == "Failed" || "$STATUS" == "Cancelled" || "$STATUS" == "TimedOut" ]]; then
-              aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "${{ vars.K3S_INSTANCE_ID }}" --query 'StandardErrorContent' --output text >&2
-              exit 1
-            fi
-            sleep 5
-          done
-          exit 1
+          set -euo pipefail
+          export PATH="$PATH:/usr/local/bin"
+          export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+
+          REGISTRY_HOST="${ECR_REPO_URL%%/*}"
+          ECR_PW="$(aws ecr get-login-password --region "$AWS_REGION")"
+          kubectl -n dv-rassul-kadyrov-9463 create secret docker-registry dv-rassul-kadyrov-9463-ecr-cred \
+            --docker-server="$REGISTRY_HOST" \
+            --docker-username=AWS \
+            --docker-password="$ECR_PW" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+          kubectl -n dv-rassul-kadyrov-9463 set image deploy/dv-rassul-kadyrov-9463-app app="$IMAGE"
+          kubectl -n dv-rassul-kadyrov-9463 set env deploy/dv-rassul-kadyrov-9463-app APP_VERSION="$TAG" GIT_SHA="$GIT_SHA"
+          kubectl -n dv-rassul-kadyrov-9463 rollout status deploy/dv-rassul-kadyrov-9463-app --timeout=180s
+          bash ops/healthcheck.sh http://127.0.0.1
+          curl -fsS http://127.0.0.1/info

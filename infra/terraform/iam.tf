@@ -41,7 +41,11 @@ resource "aws_iam_role_policy" "k3s_node_workload" {
         Effect = "Allow"
         Action = [
           "ecr:BatchCheckLayerAvailability",
+          "ecr:CompleteLayerUpload",
           "ecr:GetDownloadUrlForLayer",
+          "ecr:InitiateLayerUpload",
+          "ecr:PutImage",
+          "ecr:UploadLayerPart",
           "ecr:BatchGetImage",
         ]
         Resource = [aws_ecr_repository.app.arn]
