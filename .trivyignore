@@ -1,0 +1,2 @@
+# Accepted exception: Prometheus node_exporter requires read-only /proc and /sys hostPath mounts to export host CPU/memory metrics.
+KSV-0121

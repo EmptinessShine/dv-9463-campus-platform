@@ -1,0 +1,77 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: dv-rassul-kadyrov-9463-postgres-exporter
+  namespace: dv-rassul-kadyrov-9463
+  labels:
+    app: dv-rassul-kadyrov-9463-postgres-exporter
+spec:
+  type: ClusterIP
+  ports:
+    - name: metrics
+      port: 9187
+      targetPort: 9187
+  selector:
+    app: dv-rassul-kadyrov-9463-postgres-exporter
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dv-rassul-kadyrov-9463-postgres-exporter
+  namespace: dv-rassul-kadyrov-9463
+  labels:
+    app: dv-rassul-kadyrov-9463-postgres-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dv-rassul-kadyrov-9463-postgres-exporter
+  template:
+    metadata:
+      labels:
+        app: dv-rassul-kadyrov-9463-postgres-exporter
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres-exporter
+          image: quay.io/prometheuscommunity/postgres-exporter:v0.16.0
+          ports:
+            - containerPort: 9187
+              name: metrics
+          env:
+            - name: DATA_SOURCE_URI
+              value: dv-rassul-kadyrov-9463-postgres:5432/campus?sslmode=disable
+            - name: DATA_SOURCE_USER
+              value: app_ro
+            - name: DATA_SOURCE_PASS_FILE
+              value: /run/secrets/db/DB_RO_PASSWORD
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          volumeMounts:
+            - name: db-secrets
+              mountPath: /run/secrets/db
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: db-secrets
+          secret:
+            secretName: dv-rassul-kadyrov-9463-secrets
+        - name: tmp
+          emptyDir: {}
