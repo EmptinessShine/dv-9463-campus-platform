@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
+### Added
+- Terraform AWS infrastructure (`infra/terraform/`) for VPC `10.227.0.0/16`, `k3s-1-node` EC2 with `cloud-init`, ECR, S3 (files + 7-day backup lifecycle), SSM Parameter Store, CloudWatch Logs, and GitHub Actions OIDC.
+- Hardened Kubernetes manifests (`k8s/`) for Sports Tournaments app (2 replicas, probes, limits, Traefik Ingress), HPA (`60%` CPU), PostgreSQL 17.6 StatefulSet + PVC, and S3 backup CronJob (`43 5 * * *` UTC).
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

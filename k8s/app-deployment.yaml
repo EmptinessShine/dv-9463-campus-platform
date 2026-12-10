@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dv-rassul-kadyrov-9463-app
+  namespace: dv-rassul-kadyrov-9463
+  labels:
+    app: dv-rassul-kadyrov-9463-app
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: dv-rassul-kadyrov-9463-app
+  template:
+    metadata:
+      labels:
+        app: dv-rassul-kadyrov-9463-app
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: dv-rassul-kadyrov-9463-ecr-cred
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: 774666651474.dkr.ecr.eu-central-1.amazonaws.com/dv-rassul-kadyrov-9463-campus-app:v0.2.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: dv-rassul-kadyrov-9463-config
+          env:
+            - name: SECRET_KEY_FILE
+              value: /var/run/secrets/app/SECRET_KEY
+            - name: DB_PASSWORD_FILE
+              value: /var/run/secrets/app/DB_PASSWORD
+            - name: APP_VERSION
+              value: v0.2.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: app-secrets
+              mountPath: /var/run/secrets/app
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: app-secrets
+          secret:
+            secretName: dv-rassul-kadyrov-9463-secrets
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,103 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dv-rassul-kadyrov-9463-pg-backup
+  namespace: dv-rassul-kadyrov-9463
+  labels:
+    app: dv-rassul-kadyrov-9463-postgres
+spec:
+  schedule: "43 5 * * *"
+  timeZone: "Etc/UTC"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: dv-rassul-kadyrov-9463-pg-backup
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: pg-dump
+              image: postgres:17.6
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  export PGPASSWORD="$(tr -d '\r\n' < /run/secrets/db/DB_ADMIN_PASSWORD)"
+                  TS="$(date -u +%Y%m%dT%H%M%SZ)"
+                  FILE="dv-rassul-kadyrov-9463-${TS}.sql.gz"
+                  pg_dump -h dv-rassul-kadyrov-9463-postgres -p 5432 -U admin -d campus \
+                    --no-owner --no-acl --clean --if-exists | gzip -9 > "/work/${FILE}"
+                  test -s "/work/${FILE}"
+                  (cd /work && sha256sum "${FILE}" > "${FILE}.sha256")
+              securityContext:
+                runAsUser: 999
+                runAsGroup: 999
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 250m
+                  memory: 256Mi
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                - name: db-secrets
+                  mountPath: /run/secrets/db
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          containers:
+            - name: s3-upload
+              image: amazon/aws-cli:2.24.22
+              env:
+                - name: HOME
+                  value: /tmp
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  aws s3 cp /work/ "s3://dv-rassul-kadyrov-9463-backups/postgres/" \
+                    --recursive --sse AES256 --region eu-central-1 --only-show-errors
+                  echo "Uploaded backup to s3://dv-rassul-kadyrov-9463-backups/postgres/"
+              securityContext:
+                runAsUser: 10001
+                runAsGroup: 10001
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 250m
+                  memory: 256Mi
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: work
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
+            - name: db-secrets
+              secret:
+                secretName: dv-rassul-kadyrov-9463-secrets
