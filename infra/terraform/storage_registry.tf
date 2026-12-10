@@ -63,6 +63,7 @@ resource "aws_s3_bucket_versioning" "files" {
   }
 }
 
+# trivy:ignore:AVD-AWS-0132 Free-tier: SSE-S3 (AES256) avoids $1/month KMS CMK charge
 resource "aws_s3_bucket_server_side_encryption_configuration" "files" {
   bucket = aws_s3_bucket.files.id
 
@@ -99,6 +100,7 @@ resource "aws_s3_bucket_versioning" "backups" {
   }
 }
 
+# trivy:ignore:AVD-AWS-0132 Free-tier: SSE-S3 (AES256) avoids $1/month KMS CMK charge
 resource "aws_s3_bucket_server_side_encryption_configuration" "backups" {
   bucket = aws_s3_bucket.backups.id
 
