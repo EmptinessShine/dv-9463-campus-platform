@@ -1,0 +1,62 @@
+name: rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Optional ECR image tag to roll back to (leave empty for kubectl rollout undo)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  rollback:
+    if: ${{ vars.AWS_CI_ROLE_ARN != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Execute rollback on k3s via AWS SSM
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          ECR_REPO: ${{ vars.ECR_REPO_URL }}
+        run: |
+          if [[ -n "$IMAGE_TAG" ]]; then
+            ACTION="kubectl -n dv-rassul-kadyrov-9463 set image deploy/dv-rassul-kadyrov-9463-app app=${ECR_REPO}:${IMAGE_TAG}"
+          else
+            ACTION="kubectl -n dv-rassul-kadyrov-9463 rollout undo deploy/dv-rassul-kadyrov-9463-app"
+          fi
+          CMD_ID=$(aws ssm send-command \
+            --instance-ids "${{ vars.K3S_INSTANCE_ID }}" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Rollback deployment" \
+            --parameters "commands=[
+              'set -euo pipefail',
+              'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml',
+              '${ACTION}',
+              'kubectl -n dv-rassul-kadyrov-9463 rollout status deploy/dv-rassul-kadyrov-9463-app --timeout=180s',
+              'curl -fsS http://127.0.0.1/readyz && echo && curl -fsS http://127.0.0.1/info'
+            ]" \
+            --query 'Command.CommandId' \
+            --output text)
+          for i in $(seq 1 36); do
+            STATUS=$(aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "${{ vars.K3S_INSTANCE_ID }}" --query 'Status' --output text || echo "Pending")
+            echo "SSM status ($i): $STATUS"
+            if [[ "$STATUS" == "Success" ]]; then
+              aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "${{ vars.K3S_INSTANCE_ID }}" --query 'StandardOutputContent' --output text
+              exit 0
+            elif [[ "$STATUS" == "Failed" || "$STATUS" == "Cancelled" || "$STATUS" == "TimedOut" ]]; then
+              aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "${{ vars.K3S_INSTANCE_ID }}" --query 'StandardErrorContent' --output text >&2
+              exit 1
+            fi
+            sleep 5
+          done
+          exit 1
