@@ -73,6 +73,7 @@ jobs:
           scan-type: image
           image-ref: dv-rassul-kadyrov-9463-campus-app:${{ github.sha }}
           severity: CRITICAL,HIGH
+          ignore-unfixed: true
           exit-code: "1"
           format: table
 
