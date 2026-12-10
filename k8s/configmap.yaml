@@ -13,6 +13,4 @@ data:
   AWS_DEFAULT_REGION: "eu-central-1"
   LOG_LEVEL: "INFO"
   LOG_FORMAT: "json"
-  PASSWORD_MIN_LENGTH: "12"
-  PASSWORD_REQUIRE_SYMBOL: "true"
   DB_URL: "postgresql+psycopg://app_rw:${DB_PASSWORD}@dv-rassul-kadyrov-9463-postgres:5432/campus"
