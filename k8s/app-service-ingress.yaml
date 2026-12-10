@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: dv-rassul-kadyrov-9463-app
+  namespace: dv-rassul-kadyrov-9463
+  labels:
+    app: dv-rassul-kadyrov-9463-app
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000
+  selector:
+    app: dv-rassul-kadyrov-9463-app
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dv-rassul-kadyrov-9463-ingress
+  namespace: dv-rassul-kadyrov-9463
+  labels:
+    app: dv-rassul-kadyrov-9463-app
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: dv-rassul-kadyrov-9463-app
+                port:
+                  number: 80
