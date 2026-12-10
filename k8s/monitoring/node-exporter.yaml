@@ -14,6 +14,7 @@ spec:
   selector:
     app: dv-rassul-kadyrov-9463-node-exporter
 ---
+# trivy:ignore:KSV-0121 node_exporter requires read-only /proc and /sys hostPath mounts to collect host CPU/memory metrics
 apiVersion: apps/v1
 kind: Deployment
 metadata:
