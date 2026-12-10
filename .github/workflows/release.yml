@@ -56,7 +56,8 @@ jobs:
             --document-name "AWS-RunShellScript" \
             --comment "Prod release ${{ github.ref_name }}" \
             --parameters "commands=[
-              'set -euo pipefail',
+              'set -eu',
+              'export PATH=\$PATH:/usr/local/bin',
               'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml',
               '/usr/local/bin/refresh-ecr-secret.sh',
               'kubectl -n dv-rassul-kadyrov-9463 set image deploy/dv-rassul-kadyrov-9463-app app=${IMAGE}',
