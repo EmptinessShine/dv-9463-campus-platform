@@ -1,0 +1,211 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dv-rassul-kadyrov-9463-prometheus
+  namespace: dv-rassul-kadyrov-9463
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: dv-rassul-kadyrov-9463-prometheus
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "services", "endpoints", "pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dv-rassul-kadyrov-9463-prometheus
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: dv-rassul-kadyrov-9463-prometheus
+subjects:
+  - kind: ServiceAccount
+    name: dv-rassul-kadyrov-9463-prometheus
+    namespace: dv-rassul-kadyrov-9463
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dv-rassul-kadyrov-9463-prometheus-config
+  namespace: dv-rassul-kadyrov-9463
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+
+    rule_files:
+      - /etc/prometheus/alerts.yml
+
+    scrape_configs:
+      - job_name: campus-app
+        metrics_path: /metrics
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: ["dv-rassul-kadyrov-9463"]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: "true"
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+
+      - job_name: postgres-exporter
+        static_configs:
+          - targets: ["dv-rassul-kadyrov-9463-postgres-exporter:9187"]
+
+      - job_name: node-exporter
+        static_configs:
+          - targets: ["dv-rassul-kadyrov-9463-node-exporter:9100"]
+
+      - job_name: prometheus
+        metrics_path: /prometheus/metrics
+        static_configs:
+          - targets: ["localhost:9090"]
+
+  alerts.yml: |
+    groups:
+      - name: dv-rassul-kadyrov-9463-alerts
+        rules:
+          - alert: HighErrorRate5xx
+            expr: 100 * (sum(rate(http_requests_total{status=~"5.."}[2m])) / clamp_min(sum(rate(http_requests_total[2m])), 0.001)) > 1
+            for: 30s
+            labels:
+              severity: critical
+            annotations:
+              summary: "5xx error rate above 1% on Sports Tournaments"
+              description: "Current 5xx error rate is {{ printf \"%.2f\" $value }}% (threshold: >1%)."
+
+          - alert: HighLatencyP95
+            expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[2m])) by (le)) > 0.3
+            for: 30s
+            labels:
+              severity: warning
+            annotations:
+              summary: "p95 latency above 300ms on Sports Tournaments"
+              description: "Current p95 request duration is {{ printf \"%.3f\" $value }}s (threshold: >0.3s)."
+
+          - alert: DatabaseDown
+            expr: max(db_up) == 0
+            for: 30s
+            labels:
+              severity: critical
+            annotations:
+              summary: "Self-hosted PostgreSQL is unreachable"
+              description: "db_up gauge has been 0 for more than 30 seconds."
+
+          - alert: NodeHighCPU
+            expr: (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[2m]))) * 100 > 80
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Node CPU usage above 80%"
+              description: "k3s-1-node CPU usage is {{ printf \"%.1f\" $value }}%."
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dv-rassul-kadyrov-9463-prometheus
+  namespace: dv-rassul-kadyrov-9463
+  labels:
+    app: dv-rassul-kadyrov-9463-prometheus
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dv-rassul-kadyrov-9463-prometheus
+  template:
+    metadata:
+      labels:
+        app: dv-rassul-kadyrov-9463-prometheus
+    spec:
+      serviceAccountName: dv-rassul-kadyrov-9463-prometheus
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.2.1
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=7d
+            - --web.external-url=/prometheus
+            - --web.route-prefix=/prometheus
+          ports:
+            - containerPort: 9090
+              name: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              cpu: 400m
+              memory: 512Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+              readOnly: true
+            - name: data
+              mountPath: /prometheus
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: dv-rassul-kadyrov-9463-prometheus-config
+        - name: data
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dv-rassul-kadyrov-9463-prometheus
+  namespace: dv-rassul-kadyrov-9463
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 9090
+      targetPort: 9090
+  selector:
+    app: dv-rassul-kadyrov-9463-prometheus
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dv-rassul-kadyrov-9463-prometheus-ingress
+  namespace: dv-rassul-kadyrov-9463
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /prometheus
+            pathType: Prefix
+            backend:
+              service:
+                name: dv-rassul-kadyrov-9463-prometheus
+                port:
+                  number: 9090
