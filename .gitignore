@@ -15,6 +15,7 @@ data/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+*.lock.hcl
 # keys
 *.pem
 *.key
