@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y curl jq unzip git postgresql-client ca-certificates
+
+if ! command -v aws >/dev/null 2>&1; then
+  curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+  unzip -q /tmp/awscliv2.zip -d /tmp
+  /tmp/aws/install --update
+  rm -rf /tmp/aws /tmp/awscliv2.zip
+fi
+
+if ! command -v helm >/dev/null 2>&1; then
+  curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+fi
+
+systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service || true
+
+TOKEN="$(curl -fsSL -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600")"
+PUBLIC_IP="$(curl -fsSL -H "X-aws-ec2-metadata-token: $TOKEN" "http://169.254.169.254/latest/meta-data/public-ipv4" || true)"
+
+if ! command -v k3s >/dev/null 2>&1; then
+  EXTRA_SAN=""
+  if [[ -n "$PUBLIC_IP" ]]; then
+    EXTRA_SAN="--tls-san $PUBLIC_IP"
+  fi
+  curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server --write-kubeconfig-mode=644 --node-name=${resource_prefix}-k3s-1 $EXTRA_SAN" sh -
+fi
+
+mkdir -p /opt/${resource_prefix}
+
+cat <<'SCRIPT' >/usr/local/bin/refresh-ecr-secret.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+NAMESPACE="${resource_prefix}"
+REGISTRY="${ecr_repository_url}"
+REGISTRY_HOST="$${REGISTRY%%/*}"
+SECRET_NAME="${resource_prefix}-ecr-cred"
+
+kubectl get ns "$NAMESPACE" >/dev/null 2>&1 || kubectl create ns "$NAMESPACE"
+
+PW="$(aws ecr get-login-password --region ${aws_region})"
+kubectl -n "$NAMESPACE" create secret docker-registry "$SECRET_NAME" \
+  --docker-server="$REGISTRY_HOST" \
+  --docker-username=AWS \
+  --docker-password="$PW" \
+  --dry-run=client -o yaml | kubectl apply -f -
+SCRIPT
+chmod 750 /usr/local/bin/refresh-ecr-secret.sh
+
+cat <<'UNIT' >/etc/systemd/system/refresh-ecr-secret.service
+[Unit]
+Description=Refresh ECR pull secret for k3s
+After=k3s.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/refresh-ecr-secret.sh
+UNIT
+
+cat <<'TIMER' >/etc/systemd/system/refresh-ecr-secret.timer
+[Unit]
+Description=Refresh ECR pull secret every 6 hours
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=6h
+
+[Install]
+WantedBy=timers.target
+TIMER
+
+systemctl daemon-reload
+systemctl enable --now refresh-ecr-secret.timer
+systemctl start refresh-ecr-secret.service || true

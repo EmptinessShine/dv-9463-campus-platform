@@ -1,0 +1,11 @@
+aws_region                  = "eu-central-1"
+resource_prefix             = "dv-rassul-kadyrov-9463"
+vpc_cidr                    = "10.227.0.0/16"
+public_subnet_cidr          = "10.227.1.0/24"
+private_subnet_cidr         = "10.227.2.0/24"
+instance_type               = "m7i-flex.large"
+admin_cidr                  = "" # Optional "YOUR_IP/32"; leave empty to use AWS SSM Session Manager only
+backup_retention_days       = 7
+log_retention_days          = 7
+github_repo                 = "EmptinessShine/dv-9463-campus-platform"
+create_github_oidc_provider = true
