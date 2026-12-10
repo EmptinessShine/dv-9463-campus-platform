@@ -17,7 +17,7 @@ Environment variables:
   PGPASSWORD_FILE  Path to file containing database password
   BACKUP_BUCKET    S3 bucket name (default: dv-rassul-kadyrov-9463-backups)
   BACKUP_PREFIX    S3 key prefix (default: postgres)
-  AWS_REGION       AWS region (default: eu-central-1)
+  AWS_REGION       AWS region (default: ap-southeast-2)
 EOF
 }
 
@@ -32,7 +32,7 @@ PGDATABASE="${PGDATABASE:-campus}"
 PGUSER="${PGUSER:-admin}"
 BACKUP_BUCKET="${BACKUP_BUCKET:-dv-rassul-kadyrov-9463-backups}"
 BACKUP_PREFIX="${BACKUP_PREFIX:-postgres}"
-AWS_REGION="${AWS_REGION:-eu-central-1}"
+AWS_REGION="${AWS_REGION:-ap-southeast-2}"
 
 if [[ -n "${PGPASSWORD_FILE:-}" ]]; then
   [[ -r "${PGPASSWORD_FILE}" ]] || { echo "ERROR: PGPASSWORD_FILE not readable: ${PGPASSWORD_FILE}" >&2; exit 1; }

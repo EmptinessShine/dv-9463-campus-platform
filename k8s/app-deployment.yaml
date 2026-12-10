@@ -35,7 +35,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: app
-          image: 774666651474.dkr.ecr.eu-central-1.amazonaws.com/dv-rassul-kadyrov-9463-campus-app:v0.2.0
+          image: 774666651474.dkr.ecr.ap-southeast-2.amazonaws.com/dv-rassul-kadyrov-9463-campus-app:v0.2.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
