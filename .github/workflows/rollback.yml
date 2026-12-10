@@ -39,7 +39,8 @@ jobs:
             --document-name "AWS-RunShellScript" \
             --comment "Rollback deployment" \
             --parameters "commands=[
-              'set -euo pipefail',
+              'set -eu',
+              'export PATH=\$PATH:/usr/local/bin',
               'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml',
               '${ACTION}',
               'kubectl -n dv-rassul-kadyrov-9463 rollout status deploy/dv-rassul-kadyrov-9463-app --timeout=180s',

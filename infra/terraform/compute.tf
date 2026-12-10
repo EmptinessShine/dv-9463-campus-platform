@@ -40,6 +40,10 @@ resource "aws_instance" "k3s" {
   }))
   user_data_replace_on_change = true
 
+  lifecycle {
+    ignore_changes = [associate_public_ip_address]
+  }
+
   tags = {
     Name = "${var.resource_prefix}-k3s-node-1"
   }
