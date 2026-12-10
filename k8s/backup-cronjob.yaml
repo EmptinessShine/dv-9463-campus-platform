@@ -71,7 +71,7 @@ spec:
                 - -ec
                 - |
                   aws s3 cp /work/ "s3://dv-rassul-kadyrov-9463-backups/postgres/" \
-                    --recursive --sse AES256 --region eu-central-1 --only-show-errors
+                    --recursive --sse AES256 --region ap-southeast-2 --only-show-errors
                   echo "Uploaded backup to s3://dv-rassul-kadyrov-9463-backups/postgres/"
               securityContext:
                 runAsUser: 10001

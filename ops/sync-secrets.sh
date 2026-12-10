@@ -37,7 +37,7 @@ done
 RESOURCE_PREFIX="${RESOURCE_PREFIX:-dv-rassul-kadyrov-9463}"
 NAMESPACE="${NAMESPACE:-dv-rassul-kadyrov-9463}"
 SECRET_NAME="${SECRET_NAME:-dv-rassul-kadyrov-9463-secrets}"
-AWS_REGION="${AWS_REGION:-eu-central-1}"
+AWS_REGION="${AWS_REGION:-ap-southeast-2}"
 
 for cmd in aws kubectl; do
   command -v "${cmd}" >/dev/null 2>&1 || { echo "ERROR: required command not found: ${cmd}" >&2; exit 1; }

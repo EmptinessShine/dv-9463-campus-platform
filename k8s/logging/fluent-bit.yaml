@@ -32,7 +32,7 @@ data:
     [OUTPUT]
         Name                cloudwatch_logs
         Match               kube.*
-        region              eu-central-1
+        region              ap-southeast-2
         log_group_name      /dv-rassul-kadyrov-9463/k3s/app
         log_stream_prefix   app-
         auto_create_group   false

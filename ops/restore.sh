@@ -65,7 +65,7 @@ PGDATABASE="${PGDATABASE:-campus}"
 PGUSER="${PGUSER:-admin}"
 BACKUP_BUCKET="${BACKUP_BUCKET:-dv-rassul-kadyrov-9463-backups}"
 BACKUP_PREFIX="${BACKUP_PREFIX:-postgres}"
-AWS_REGION="${AWS_REGION:-eu-central-1}"
+AWS_REGION="${AWS_REGION:-ap-southeast-2}"
 
 if [[ -n "${PGPASSWORD_FILE:-}" ]]; then
   [[ -r "${PGPASSWORD_FILE}" ]] || { echo "ERROR: PGPASSWORD_FILE not readable: ${PGPASSWORD_FILE}" >&2; exit 1; }
