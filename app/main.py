@@ -107,6 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return (
             f"<!doctype html><title>{html.escape(settings.app_name)}</title>"
             f"<h1>{html.escape(settings.app_name)}</h1>"
+            "<p>Sports Tournaments platform — manage tournaments, brackets, and schedules.</p>"
             f"<p>Owner: <b>{html.escape(settings.app_owner)}</b></p>"
             f"<p>Version {html.escape(settings.app_version)} · served by {html.escape(HOSTNAME)}</p>"
         )
@@ -156,6 +157,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             s.commit()
             app.state.analytics.record("create", item.id)
             return to_out(item)
+
+    @app.get("/api/tournaments", response_model=list[ItemOut])
+    def list_tournaments(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
+        return list_items(limit=limit, offset=offset)
+
+    @app.post("/api/tournaments", response_model=ItemOut, status_code=201)
+    def create_tournament(body: ItemIn):
+        return create_item(body)
 
     def get_or_404(s, item_id: int) -> Item:
         item = s.get(Item, item_id)
@@ -212,7 +221,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/admin/check-password")
     def password_policy(body: PasswordIn):
-        return check_password(body.password, settings.password_min_length)
+        return check_password(body.password, settings.password_min_length, settings.password_require_symbol)
 
     return app
 
