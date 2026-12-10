@@ -68,6 +68,31 @@ def test_password_checker(client):
     assert check_password("Short1!", min_length=12)["rules"]["min_length"] is False
 
 
+def test_tournaments_alias(client):
+    r = client.post(
+        "/api/tournaments",
+        json={"title": "Almaty Open 2026", "description": "Spring tennis tournament"},
+    )
+    assert r.status_code == 201
+    assert r.json()["title"] == "Almaty Open 2026"
+    tournaments = client.get("/api/tournaments").json()
+    assert len(tournaments) == 1
+    assert tournaments[0]["title"] == "Almaty Open 2026"
+
+
+def test_password_policy_variant(client):
+    too_short = client.post("/api/admin/check-password", json={"password": "Str0ng!2026"}).json()
+    assert too_short["ok"] is False
+    assert too_short["rules"]["min_length"] is False
+
+    no_symbol = client.post("/api/admin/check-password", json={"password": "StrongPass12"}).json()
+    assert no_symbol["ok"] is False
+    assert no_symbol["rules"]["has_symbol"] is False
+
+    strong = client.post("/api/admin/check-password", json={"password": "Tourn@ment26"}).json()
+    assert strong["ok"] is True
+
+
 def test_secret_key_required(monkeypatch):
     monkeypatch.setenv("DB_URL", "sqlite://")
     monkeypatch.setenv("SECRET_KEY", "too-short")

@@ -18,3 +18,9 @@ data/
 # keys
 *.pem
 *.key
+kubeconfig
+*.kubeconfig
+.aws/
+*.log
+tfplan
+*.tfplan
