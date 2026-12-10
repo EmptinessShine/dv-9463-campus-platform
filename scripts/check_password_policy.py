@@ -2,8 +2,11 @@
 
 import os
 import sys
+from pathlib import Path
 
 from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 os.environ["SECRET_KEY"] = "ci-password-policy-test-secret-key-32chars"
 os.environ["DB_URL"] = "sqlite://"
