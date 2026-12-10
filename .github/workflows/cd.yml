@@ -43,7 +43,9 @@ jobs:
             --docker-password="$ECR_PW" \
             --dry-run=client -o yaml | kubectl apply -f -
 
+          kubectl apply -f k8s/namespace.yaml
           kubectl -n dv-rassul-kadyrov-9463 set image deploy/dv-rassul-kadyrov-9463-app app="$IMAGE"
           kubectl -n dv-rassul-kadyrov-9463 set env deploy/dv-rassul-kadyrov-9463-app APP_VERSION="${SHORT_SHA:0:7}" GIT_SHA="$SHORT_SHA"
           kubectl -n dv-rassul-kadyrov-9463 rollout status deploy/dv-rassul-kadyrov-9463-app --timeout=180s
+          sleep 5
           bash ops/healthcheck.sh http://127.0.0.1
