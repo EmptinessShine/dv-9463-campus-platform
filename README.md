@@ -1,131 +1,118 @@
-# campus-app — final project template
+# Sports Tournaments Platform (`dv-9463-campus-platform`)
 
-> **CSS4003 DevOps 2 — Final Project template (Narxoz University).** Click **“Use this template”** to create your own public repo.
-> Assignment: [final-project.pdf](https://weeebdev-edu.github.io/css4003/pdfs/final-project.pdf) · Rubric: [final-project-rubric.pdf](https://weeebdev-edu.github.io/css4003/pdfs/final-project-rubric.pdf) · Report template: [final-project-report-template.pdf](https://weeebdev-edu.github.io/css4003/pdfs/final-project-report-template.pdf) · Free tier guide: [free-tier-guide.pdf](https://weeebdev-edu.github.io/css4003/pdfs/free-tier-guide.pdf)
+> **CSS4003 DevOps 2 — Final Project (Narxoz University)**  
+> Owner: `S23070505` · Cloud Track: **AWS Free Plan** (`ap-southeast-2`) · Release: `v1.0.0`
 
+Production-shaped **Sports Tournaments** service deployed on AWS with Terraform, single-node `k3s`, self-hosted PostgreSQL, S3 object storage & backups, AWS SSM secrets, Fluent Bit → CloudWatch Logs, Prometheus + Grafana observability, and automated CI/CD with gated production releases and rollback.
 
-A small, production-shaped web service that you **deploy and operate** for your
-final project. The app is done for you, already observable and configurable.
-Your job is everything around it: infrastructure, containers, orchestration,
-CI/CD, secrets, monitoring, logging, security and the database.
+## Personal Variant Summary
 
-Click **Use this template** to create your own repository (public, so it works
-as a portfolio). Read your course's final-project assignment for the exact
-requirements and your personal variant.
-
-## What the app does
-
-- Stores **items** (title, description) in a relational database:
-  **PostgreSQL** or **MySQL**.
-- Stores **attachments** in object storage: a local folder, **Amazon S3** or
-  **Google Cloud Storage**.
-- Optionally records every write as an event in **ClickHouse** (analytics).
-- Exposes **health checks**, **Prometheus metrics** and **JSON logs**.
-- Has a **password policy checker** you can use in your security checks.
-
-## Run it locally (5 minutes)
-
-You need Docker with Compose.
-
-```bash
-cp .env.example .env            # edit the values; never commit .env
-docker compose up --build       # app + PostgreSQL
-curl localhost:8000/readyz      # {"ready":true,...}
-curl -X POST localhost:8000/api/items -H 'content-type: application/json' -d '{"title":"hello"}'
-```
-
-Other local setups:
-
-```bash
-# MySQL instead of PostgreSQL: switch DB_URL in .env to the mysql line, then
-docker compose --profile mysql up --build
-# ClickHouse analytics: uncomment CLICKHOUSE_URL in .env, then
-docker compose --profile clickhouse up --build
-# Prometheus (:9090) + Grafana (:3000, admin / GRAFANA_ADMIN_PASSWORD) with a ready dashboard
-docker compose --profile monitoring up --build
-# Port already taken on your machine? APP_PORT=8080 GRAFANA_PORT=3300 docker compose ...
-```
-
-Run the tests and the linter without Docker:
-
-```bash
-make venv && make test && make lint
-```
-
-## Configuration (environment variables)
-
-Every setting is an environment variable. **Any secret can instead be read from
-a file**: set `NAME_FILE=/path/to/file` (this is how Kubernetes and Docker
-secrets are mounted).
-
-| Variable | Required | Example / default | Meaning |
-|---|---|---|---|
-| `SECRET_KEY` | **yes** | 48 random chars | App secret. The app refuses to start if it's missing or shorter than 32 characters. |
-| `DB_URL` | **yes** | `postgresql+psycopg://app_rw:${DB_PASSWORD}@db:5432/campus` | Database. Use `mysql+pymysql://...` for MySQL. |
-| `DB_PASSWORD` | if `DB_URL` has `${DB_PASSWORD}` | from your secret manager | Filled into `DB_URL` and URL-encoded by the app. |
-| `CLICKHOUSE_URL` | no | `clickhouse://analytics:PW@clickhouse:8123/campus` | Enables the ClickHouse events table. |
-| `STORAGE_BACKEND` | no | `local` · `s3` · `gcs` | Where attachments go. |
-| `BUCKET` | for s3/gcs | `ivanov-230103-files` | Bucket name (or a folder for `local`). |
-| `APP_NAME` | no | `campus-app` | Shown on the home page. |
-| `APP_OWNER` | no | `Ivanov Ivan (230103001)` | **Put your name and ID here.** Shown on `/` and `/info`. |
-| `APP_VERSION`, `GIT_SHA` | no | set by your CI | Shown on `/info`; useful to prove which release is running. |
-| `LOG_LEVEL`, `LOG_FORMAT` | no | `INFO`, `json` | Logging. Keep JSON in production. |
-| `PASSWORD_MIN_LENGTH` | no | `12` | Used by the password checker. |
-
-Cloud credentials are **not** configured here. boto3 (AWS) and
-google-cloud-storage (GCP) use their default credential chains: an instance
-role or service account in the cloud, `AWS_ENDPOINT_URL` for local emulators.
-Never put access keys in the image, the repo or `.env` files you commit.
-
-## Endpoints
-
-| Method & path | What it does |
+| Parameter | Variant Value |
 |---|---|
-| `GET /` | HTML page with app name, owner, version and the host that served it |
-| `GET /info` | JSON: version, git sha, hostname, db engine, storage backend |
-| `GET /healthz` | Liveness: the process is up (no dependencies checked) |
-| `GET /readyz` | Readiness: database and storage reachable, else **503** |
-| `GET /metrics` | Prometheus: `http_requests_total`, `http_request_duration_seconds`, `items_total`, `db_up` |
-| `GET/POST /api/items` | List (with `limit`, `offset`) / create items |
-| `GET/PUT/DELETE /api/items/{id}` | Read / update / delete one item |
-| `POST/GET /api/items/{id}/attachment` | Upload / download a file (multipart field `file`, max 10 MB) |
-| `POST /api/admin/check-password` | `{"password": "..."}` → which policy rules pass |
+| Theme (`APP_NAME` / items) | `Sports tournaments` (`Sports Tournaments`, `/api/tournaments`) |
+| Resource name prefix | `dv-rassul-kadyrov-9463` |
+| VPC / network CIDR | `10.227.0.0/16` (public `10.227.1.0/24`, private `10.227.2.0/24`) |
+| Database engine (self-hosted) | `postgresql` (no ClickHouse) |
+| Kubernetes cluster | `k3s-1-node` (`t3.small`, Ubuntu 24.04) |
+| Logging stack | `cloud-logging-fluentbit` → `/dv-rassul-kadyrov-9463/k3s/app` |
+| Password policy | Min length `12`, symbol required (`yes`) |
+| HPA CPU target | `60%` (2–5 replicas) |
+| Alert thresholds | 5xx error rate `> 1%`, p95 latency `> 300ms` |
+| Backup schedule & retention | `43 5 * * *` (UTC), `7` days S3 lifecycle |
 
-Interactive API docs: `http://localhost:8000/docs`.
+## Architecture
 
-## What's in the repo
+```mermaid
+flowchart LR
+    User["Users / Monitoring"] -->|HTTP :80| Traefik["Traefik Ingress (k3s)"]
+    Traefik -->|"/" & "/api/tournaments"| App["Sports Tournaments Pods (2..5 HPA @60% CPU)"]
+    Traefik -->|"/prometheus"| Prom["Prometheus + Alert Rules"]
+    Traefik -->|"/grafana"| Graf["Grafana (RED Dashboard)"]
 
+    App -->|"app_rw (ClusterIP :5432)"| PG["PostgreSQL StatefulSet + PVC"]
+    App -->|"IAM Role (attachments)"| S3F["S3: dv-rassul-kadyrov-9463-files"]
+    Cron["Backup CronJob (43 5 * * * UTC)"] -->|"pg_dump + sha256"| S3B["S3: dv-rassul-kadyrov-9463-backups (7d)"]
+    FB["Fluent Bit DaemonSet"] -->|"JSON logs"| CW["CloudWatch Logs (7d)"]
+    SSM["AWS SSM SecureString"] -->|"ops/sync-secrets.sh"| K8sSec["K8s Secret (envFrom)"]
+    GH["GitHub Actions (CI/CD/Release/Rollback)"] -->|"Self-Hosted Runner + ECR"| App
 ```
-app/                 the service (FastAPI, SQLAlchemy, prometheus-client)
-app/sql/             EXAMPLE least-privilege roles for PostgreSQL / MySQL, ClickHouse DDL
-tests/               pytest suite (uses SQLite, no services needed)
-Dockerfile           multi-stage, non-root, with HEALTHCHECK
-compose.yaml         LOCAL development only
-deploy/local/        Prometheus + Grafana config for the local monitoring profile
-.github/workflows/   ci.yml: lint + tests only
+
+## Run Locally (Docker Compose)
+
+```bash
+cp .env.example .env
+docker compose up --build
+curl -sf http://localhost:8000/readyz
+curl -sf http://localhost:8000/api/tournaments
 ```
 
-## What is deliberately left for you
+Run tests and linter locally:
 
-The template stops at "runs on my laptop". Your project adds, depending on your
-course and variant:
+```bash
+pytest -q
+ruff check app tests
+python scripts/check_password_policy.py
+```
 
-- **Infrastructure as code** (Terraform) for your cloud: AWS **or** GCP.
-- **Networking**: your own VPC, subnets and firewall rules; the database is
-  never reachable from the internet.
-- **Orchestration**: Kubernetes manifests or a Helm chart (Deployment,
-  Service, Ingress, probes using `/healthz` and `/readyz`, resource limits,
-  autoscaling), or the platform your variant requires.
-- **Database**: your own PostgreSQL / MySQL (and ClickHouse if your variant
-  has it) with separate roles (`admin`, `app_rw`, `app_ro`), a password policy
-  and backups. Start from `app/sql/`, then harden it.
-- **Secrets**: a cloud secret manager (AWS Secrets Manager / SSM Parameter
-  Store, or GCP Secret Manager), delivered to the app as env vars or files.
-- **CI/CD**: extend `ci.yml` with image build, security checks (secret scan,
-  image scan, dependency audit, password policy), push to a registry, deploy
-  and rollback.
-- **Monitoring and logging**: scrape `/metrics`, dashboards, alert rules,
-  central collection of the JSON logs.
+## Deploy From Zero (AWS + k3s)
 
-Keep the app code mostly as it is: you're graded on how you build, ship, secure
-and run it, not on new features.
+1. **Provision AWS Infrastructure**:
+   ```bash
+   cd infra/terraform
+   terraform init
+   terraform apply
+   ```
+2. **Populate Runtime Secrets in AWS SSM** (never commit or print secret values):
+   ```bash
+   # Set SecureString values for:
+   # /dv-rassul-kadyrov-9463/secret_key
+   # /dv-rassul-kadyrov-9463/db_admin_password
+   # /dv-rassul-kadyrov-9463/db_rw_password
+   # /dv-rassul-kadyrov-9463/db_ro_password
+   # /dv-rassul-kadyrov-9463/grafana_admin_password
+   ```
+3. **Bootstrap k3s Cluster & Secrets**:
+   - Register the self-hosted GitHub runner on `dv-rassul-kadyrov-9463-k3s-1`.
+   - Run `ops/sync-secrets.sh` on the node to create Kubernetes Secret `dv-rassul-kadyrov-9463-secrets`.
+   - Apply `k8s/` manifests (`namespace.yaml`, `configmap.yaml`, `postgres-statefulset.yaml`, `app-deployment.yaml`, `app-service-ingress.yaml`, `app-hpa.yaml`, `backup-cronjob.yaml`, `k8s/monitoring/`, `k8s/logging/`).
+4. **Release to Production**:
+   - Tag and publish a GitHub Release (`v1.0.0`), then approve the `prod` Environment gate in GitHub Actions (`release.yml`).
+
+## Monitoring, Logging & Dashboards
+
+- **App & Health**: `/` · `/info` · `/healthz` · `/readyz` · `/metrics` · `/api/tournaments`
+- **Prometheus**: `/prometheus` (Alerts: `HighErrorRate5xx > 1%`, `HighLatencyP95 > 300ms`, `DatabaseDown`, `NodeHighCPU`)
+- **Grafana**: `/grafana/` (provisioned `Sports Tournaments — RED, Node & PostgreSQL` dashboard)
+- **CloudWatch Logs**: Log Group `/dv-rassul-kadyrov-9463/k3s/app` (`ap-southeast-2`, 7-day retention)
+
+## Rollback & Troubleshooting Runbook
+
+- **Rollback via GitHub Actions**:
+  ```bash
+  gh workflow run rollback.yml -f image_tag=<previous-sha-or-tag>
+  ```
+- **Verify Live Version**:
+  ```bash
+  curl -sf http://<EIP>/info
+  ```
+- **Cluster Diagnostics**:
+  ```bash
+  kubectl -n dv-rassul-kadyrov-9463 get pods,hpa,cronjob -o wide
+  kubectl -n dv-rassul-kadyrov-9463 logs deploy/dv-rassul-kadyrov-9463-app --tail=50
+  kubectl -n dv-rassul-kadyrov-9463 logs ds/dv-rassul-kadyrov-9463-fluentbit --tail=30
+  ```
+- **Restore Database from S3**:
+  ```bash
+  ./ops/restore.sh --latest --yes
+  ```
+
+## Architectural Decision Records (ADRs)
+
+- [ADR-0001: Single-Node k3s on EC2 (`t3.small`)](docs/adr/0001-k3s-single-node.md)
+- [ADR-0002: Cloud Logging via Fluent Bit DaemonSet to CloudWatch](docs/adr/0002-cloud-logging-fluentbit.md)
+- [ADR-0003: AWS SSM Parameter Store & Self-Hosted GitHub Runner](docs/adr/0003-ssm-secrets-and-self-hosted-runner.md)
+- [ADR-0004: Self-Hosted PostgreSQL Roles & Automated S3 Backups](docs/adr/0004-postgres-roles-and-s3-backups.md)
+
+## Cost Estimate
+
+Runs under the **AWS Free Plan** (`ap-southeast-2`) with `$1` Zero-Spend and `$5` Monthly budget alerts configured (`$0.00` actual spend; all resources torn down via `terraform destroy` after verification).

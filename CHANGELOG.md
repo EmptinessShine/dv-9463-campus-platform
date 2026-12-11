@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-11
+
+### Added
+- Full observability stack in `k8s/monitoring/`: Prometheus (`HighErrorRate5xx > 1%`, `HighLatencyP95 > 300ms`, `DatabaseDown`, `NodeHighCPU`), Grafana with provisioned RED/Node/PostgreSQL dashboard, `node-exporter`, and `postgres-exporter`.
+- Centralized structured JSON log shipping via Fluent Bit DaemonSet (`k8s/logging/fluent-bit.yaml`) to AWS CloudWatch Logs (`/dv-rassul-kadyrov-9463/k3s/app`, 7-day retention).
+- GitHub Actions CD, gated `prod` Release (`release.yml`), and instant `rollback.yml` workflows running on self-hosted runner with EC2 IAM Instance Profile.
+- Architectural Decision Records (`docs/adr/0001`–`0004`) and production runbook documentation in `README.md`.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added
