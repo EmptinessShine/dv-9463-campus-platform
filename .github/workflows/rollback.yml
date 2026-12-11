@@ -36,5 +36,6 @@ jobs:
           fi
 
           kubectl -n dv-rassul-kadyrov-9463 rollout status deploy/dv-rassul-kadyrov-9463-app --timeout=180s
+          sleep 5
           bash ops/healthcheck.sh http://127.0.0.1
           curl -fsS http://127.0.0.1/info
